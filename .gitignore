@@ -1,0 +1,19 @@
+# Enonce (non versionne)
+tp3.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# LaTeX
+*.aux
+*.log
+!tp3.log
+*.out
+*.toc
+*.synctex.gz
+*.gf
+*.pk
+*.tfm

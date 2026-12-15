@@ -1,0 +1,220 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,listings,xcolor,array}
+\lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,numbers=left,numberstyle=\tiny,keywordstyle=\color{blue}}
+
+\title{\textbf{TP3 -- Machine Learning}\\Regroupement (K-means) et détection d'anomalies}
+\author{Abir Abidi \and Khairi Hammami}
+\date{}
+
+\begin{document}
+\sloppy\emergencystretch=3em
+\maketitle
+
+\section*{Objectif du TP}
+Appliquer l'algorithme K-means (calcul manuel puis implémentation Python), évaluer la qualité d'un regroupement par des mesures de dispersion selon la distance choisie, puis mettre en œuvre une détection d'anomalies par modèle gaussien et analyser la dépendance entre caractéristiques. Le code complet est fourni en annexe (\texttt{tp3.py}).
+
+\section{Exercice 1 : application et calcul manuel}
+
+\subsection*{Question 1 -- Encodage}
+Nous choisissons l'échelle ordonnée suivante : \emph{non} $=0\%$, \emph{parfois} $=30\%$, \emph{souvent} $=70\%$, \emph{très souvent} $=100\%$. Ce choix est arbitraire mais conserve l'ordre des modalités.
+
+\begin{center}
+\begin{tabular}{c cccc}
+\toprule
+N° personne & $x_1$ (café) & $x_2$ (courses) & $x_3$ (sport) & $x_4$ (maison)\\
+\midrule
+1 & 100\% & 0\%   & 0\%   & 30\%\\
+2 & 30\%  & 30\%  & 70\%  & 0\%\\
+3 & 0\%   & 100\% & 0\%   & 30\%\\
+4 & 70\%  & 30\%  & 0\%   & 30\%\\
+5 & 0\%   & 100\% & 0\%   & 30\%\\
+6 & 0\%   & 0\%   & 100\% & 30\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Question 2 -- Première itération (distance euclidienne)}
+Centroïdes initiaux : $G_1=(0.3,0.1,0.2,0.6)$ et $G_2=(0.2,0.2,0.6,0.5)$. Distances $d(x_i,G_k)=\sqrt{\sum_j (x_{ij}-G_{kj})^2}$ :
+
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+Personne & $d(x_i,G_1)$ & $d(x_i,G_2)$ & Groupe\\
+\midrule
+1 & 0.794 & 1.039 & $G_1$\\
+2 & 0.806 & 0.529 & $G_2$\\
+3 & 1.015 & 1.039 & $G_1$\\
+4 & 0.575 & 0.812 & $G_1$\\
+5 & 1.015 & 1.039 & $G_1$\\
+6 & 0.911 & 0.529 & $G_2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Groupes : $C_1=\{1,3,4,5\}$ et $C_2=\{2,6\}$. Les nouveaux centroïdes sont les moyennes :
+\[
+G_1'=\tfrac14(x_1+x_3+x_4+x_5)=(0.425,\;0.575,\;0,\;0.3),\qquad
+G_2'=\tfrac12(x_2+x_6)=(0.15,\;0.15,\;0.85,\;0.15).
+\]
+
+\subsection*{Question 3 -- Condition pour passer à l'itération suivante}
+On passe à l'itération suivante \emph{si et seulement si} l'itération précédente a modifié la partition (au moins un point change de groupe), ce qui revient à dire que les centroïdes ont bougé : $\|G_k'-G_k\|>\varepsilon$ pour au moins un $k$ (avec $\varepsilon=0$ ou une tolérance). Sinon l'algorithme a convergé. Ici les centroïdes ont changé entre $(G_1,G_2)$ et $(G_1',G_2')$ : une deuxième itération est nécessaire.
+
+\subsection*{Question 4 -- Itération suivante}
+Avec $G_1'$ et $G_2'$ :
+
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+Personne & $d(x_i,G_1')$ & $d(x_i,G_2')$ & Groupe\\
+\midrule
+1 & 0.813 & 1.221 & $G_1$\\
+2 & 0.819 & 0.300 & $G_2$\\
+3 & 0.601 & 1.221 & $G_1$\\
+4 & 0.389 & 1.034 & $G_1$\\
+5 & 0.601 & 1.221 & $G_1$\\
+6 & 1.229 & 0.300 & $G_2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+L'affectation est identique à celle de l'itération 1 : les centroïdes restent
+\[
+G_1''=(0.425,\;0.575,\;0,\;0.3),\qquad G_2''=(0.15,\;0.15,\;0.85,\;0.15).
+\]
+La condition de la question 3 n'est plus vérifiée : \textbf{convergence en 2 itérations}. Interprétation : $C_1$ regroupe les personnes tournées vers le café/les courses (1, 3, 4, 5) et $C_2$ celles qui font du sport (2, 6).
+
+\section{Exercice 2 : regroupement (implémentation et observations)}
+
+\subsection*{Question 1 -- Vérification par simulation}
+Une implémentation manuelle (boucle affectation/mise à jour) et \texttt{sklearn.cluster.KMeans(n\_clusters=2, init=G, n\_init=1)} donnent exactement les résultats de l'exercice 1 : étiquettes $[1,2,1,1,1,2]$, centroïdes $(0.425,0.575,0,0.3)$ et $(0.15,0.15,0.85,0.15)$, inertie $1.715$, convergence en 2 itérations. \textbf{Les calculs manuels sont conformes.}
+
+\subsection*{Question 2 -- Bases de données de benchmark}
+Iris (150 points, 3 classes), Wine, Seeds, Mall Customers, Old Faithful (UCI/Kaggle) ; MNIST et Fashion-MNIST ; jeux synthétiques de \texttt{sklearn.datasets} (\texttt{make\_blobs}, \texttt{make\_moons}, \texttt{make\_circles}) pour tester la forme des groupes.
+
+\subsection*{Question 3 -- Bibliothèque et fonctions Python}
+Bibliothèque \texttt{scikit-learn} : \texttt{sklearn.cluster.KMeans} avec les méthodes \texttt{fit}, \texttt{predict}, \texttt{fit\_predict}, et les attributs \texttt{labels\_}, \texttt{cluster\_centers\_}, \texttt{inertia\_}, \texttt{n\_iter\_}. Pour l'évaluation : \texttt{sklearn.metrics} (\texttt{silhouette\_score}, \texttt{davies\_bouldin\_score}, \texttt{calinski\_harabasz\_score}) ; pour les distances : \texttt{scipy.spatial.distance.cdist}.
+
+\subsection*{Question 4 -- Hyperparamètres de K-means}
+\begin{itemize}
+\item \texttt{n\_clusters} ($K$) : nombre de groupes, le plus influent ;
+\item \texttt{init} : initialisation des centroïdes (\texttt{k-means++}, \texttt{random} ou tableau imposé) ;
+\item \texttt{n\_init} : nombre de relances avec des initialisations différentes (on garde la meilleure inertie) ;
+\item \texttt{max\_iter} et \texttt{tol} : critères d'arrêt ;
+\item \texttt{algorithm} (\texttt{lloyd}, \texttt{elkan}) et \texttt{random\_state} ;
+\item la distance (euclidienne dans \texttt{sklearn}, modifiable dans une implémentation propre).
+\end{itemize}
+
+\subsection*{Question 5 -- Évaluation par la dispersion}
+Pour une partition en $K$ groupes de centroïdes $G_k$ et de barycentre global $\bar x$ :
+\[
+W=\sum_k\sum_{x\in C_k}\|x-G_k\|^2\ \text{(dispersion intra, inertie)},\quad
+B=\sum_k |C_k|\,\|G_k-\bar x\|^2\ \text{(inter)},\quad T=W+B.
+\]
+Un bon regroupement a $W$ faible et $B$ élevé. Nous avons exécuté K-means avec quatre distances (mêmes centroïdes initiaux). Les indicateurs $W$, $B$ sont calculés avec la norme euclidienne au carré, la silhouette avec la distance utilisée.
+
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+Distance & Groupes & $W$ & $B$ & Silhouette & Davies-Bouldin & Calinski-H.\\
+\midrule
+Euclidienne & $\{1,3,4,5\},\{2,6\}$ & 1.715 & 1.335 & 0.344 & 0.901 & 3.11\\
+Manhattan   & $\{1,3,4,5\},\{2,6\}$ & 1.715 & 1.335 & 0.364 & 0.901 & 3.11\\
+Tchebychev  & $\{1,4\},\{2,3,5,6\}$ & 1.760 & 1.290 & 0.397 & 0.862 & 2.93\\
+Cosinus     & $\{1,4\},\{2,3,5,6\}$ & 1.760 & 1.290 & 0.467 & 0.862 & 2.93\\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Observations.} On vérifie $W+B=3.05$ (dispersion totale constante). Les distances euclidienne et de Manhattan donnent la même partition, qui minimise $W$ ; Tchebychev et cosinus regroupent différemment (3 et 5 rejoignent le groupe sport). Les indices internes (silhouette, Davies-Bouldin) sont meilleurs pour ces dernières, mais $W$ et Calinski-Harabasz, mesurés en euclidien, favorisent la première partition : le classement dépend donc de la métrique d'évaluation. Avec seulement 6 points, ces écarts restent indicatifs. À titre de comparaison, $K=3$ donne $W=0.27$ et une silhouette de $0.69$ ($W$ décroît toujours avec $K$ : il ne faut pas le minimiser seul).
+
+\section{Exercice 3 : détection d'anomalies}
+
+\subsection*{Question 1 -- Paramètres du modèle gaussien}
+Chaque caractéristique est modélisée par $\mathcal N(\mu_j,\sigma_j^2)$ avec $\mu_j=\frac1m\sum_i x_{ij}$, $\sigma_j^2=\frac1m\sum_i (x_{ij}-\mu_j)^2$ ($m=6$) et
+$p(x)=\prod_{j=1}^4 p(x_j;\mu_j,\sigma_j^2)$.
+\[
+\mu=\begin{pmatrix}0.333&0.433&0.283&0.250\end{pmatrix},\qquad
+\sigma^2=\begin{pmatrix}0.152&0.176&0.168&0.0125\end{pmatrix}
+\]
+(écarts-types $0.390,\ 0.419,\ 0.410,\ 0.112$).
+
+\subsection*{Question 2 -- Existe-t-il une anomalie ?}
+Densités $p(x_i)$ :
+\begin{center}
+\begin{tabular}{ccccccc}
+\toprule
+Personne & 1 & 2 & 3 & 4 & 5 & 6\\
+\midrule
+$p(x_i)$ & 0.328 & \textbf{0.157} & 0.670 & 1.473 & 0.670 & 0.270\\
+\bottomrule
+\end{tabular}
+\end{center}
+Avec le seuil $\varepsilon=0.2$ (choisi pour isoler les points dont une caractéristique dépasse $2\sigma$), la \textbf{personne 2} est une anomalie : $p=0.157<\varepsilon$, car elle est la seule à avoir $x_4=0\%$, soit un score centré réduit $z_4=-2.24$ (toutes les autres valeurs ont $|z|<1.75$). Les densités peuvent dépasser 1 car ce sont des densités et non des probabilités. Remarque : $\sigma_4$ est très faible (presque toutes les valeurs valent 30\%), donc $x_4$ domine la décision ; le seuil $\varepsilon$ est subjectif en l'absence d'étiquettes pour le valider.
+
+\subsection*{Question 3 -- Matrice de covariance}
+Avec $X_c=X-\mu$ et $\Sigma=\frac1m X_c^\top X_c$ :
+\[
+\Sigma=\begin{pmatrix}
+0.152&-0.094&-0.059&0.002\\
+-0.094&0.176&-0.088&0.007\\
+-0.059&-0.088&0.168&-0.021\\
+0.002&0.007&-0.021&0.0125
+\end{pmatrix}
+\]
+(avec le facteur $\frac1{m-1}$, tous les termes sont multipliés par $6/5$.) La diagonale retrouve les $\sigma_j^2$.
+
+\subsection*{Question 4 -- Dépendances entre caractéristiques}
+Matrice de corrélation $\rho_{jk}=\Sigma_{jk}/(\sigma_j\sigma_k)$ :
+\[
+\rho=\begin{pmatrix}
+1&-0.58&-0.37&0.04\\
+-0.58&1&-0.51&0.14\\
+-0.37&-0.51&1&-0.45\\
+0.04&0.14&-0.45&1
+\end{pmatrix}
+\]
+Dépendances modérées et négatives entre café, courses et sport ($-0.37$ à $-0.58$) : une personne qui privilégie une activité tend à négliger les autres. La maison est corrélée à $-0.45$ avec le sport et quasi indépendante du café ($0.04$) et des courses ($0.14$). Les caractéristiques ne sont donc pas indépendantes, ce qui affaiblit l'hypothèse du produit de densités partielles (qui suppose $\Sigma$ diagonale) ; une gaussienne multivariée utilisant $\Sigma$ serait plus adaptée (avec 6 points, $\Sigma$ est cependant mal estimée).
+
+\subsection*{Question 5 -- Acceptabilité des nouveaux exemples}
+Avec le même modèle et $\varepsilon=0.2$ :
+\begin{center}
+\begin{tabular}{cccccc}
+\toprule
+Nouvelle personne & $z_1,z_2,z_3,z_4$ & $p(x)$ & Décision\\
+\midrule
+1 (85,15,0,0) & 1.32, $-0.68$, $-0.69$, $-2.24$ & 0.072 & rejetée\\
+2 (100,0,0,0) & 1.71, $-1.03$, $-0.69$, $-2.24$ & 0.030 & rejetée\\
+3 (0,15,80,60) & $-0.85$, $-0.68$, 1.26, 3.13 & 0.006 & rejetée\\
+4 (40,15,40,40) & 0.17, $-0.68$, 0.28, 1.34 & 1.035 & acceptée\\
+\bottomrule
+\end{tabular}
+\end{center}
+Seule la nouvelle personne 4 est cohérente avec la base ; les trois autres sont des anomalies, principalement à cause de $x_4$ (0\% ou 60\% pour une moyenne de 25\% et un écart-type de 11\%).
+
+\subsection*{Question 6 -- Appartenance aux groupements déjà fixés}
+Proposition : calculer la distance euclidienne de chaque exemple aux centroïdes finaux $G_1,G_2$, l'affecter au plus proche, et le considérer comme appartenant au groupe seulement si cette distance est inférieure au rayon $r$ du groupe (distance maximale d'un membre à son centroïde). Sinon, c'est un point isolé (nouveau groupe potentiel ou anomalie). Les rayons sont $r_1=0.813$ et $r_2=0.300$ ; ce dernier, calculé sur 2 points, est trop petit : nous utilisons le seuil global $\tau=\max(r_1,r_2)=0.813$.
+
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+Nouvelle personne & $d(x,G_1)$ & $d(x,G_2)$ & Résultat\\
+\midrule
+1 & \textbf{0.672} & 1.111 & dans $C_1$\\
+2 & 0.867 & 1.221 & hors groupes ($>\tau$)\\
+3 & 1.045 & \textbf{0.477} & dans $C_2$\\
+4 & 0.593 & \textbf{0.572} & dans $C_2$ (frontière)\\
+\bottomrule
+\end{tabular}
+\end{center}
+On peut aussi combiner les deux critères : un exemple est intégré au groupement s'il est accepté par le modèle de densité (Q5) \emph{et} proche d'un centroïde. Ici seule la personne 4 passerait les deux tests (mais elle est quasi équidistante de $G_1$ et $G_2$ : $0.593$ contre $0.572$, donc affectation peu fiable).
+
+\section*{Conclusions}
+Le calcul manuel de K-means converge en deux itérations vers $C_1=\{1,3,4,5\}$ et $C_2=\{2,6\}$, ce que confirme la simulation. Le choix de la distance modifie la partition et les indices de qualité : il faut évaluer avec une métrique cohérente avec celle de l'algorithme, et ne pas se fier à un seul indicateur. Le modèle gaussien détecte la personne 2 comme anomalie et rejette trois des quatre nouveaux exemples, mais le seuil $\varepsilon$ est subjectif, la caractéristique $x_4$ (variance très faible) domine, et les corrélations observées remettent en cause l'indépendance supposée. La taille de la base (6 individus) limite la portée statistique de toutes ces conclusions.
+
+\appendix
+\section{Code Python}
+\lstinputlisting[language=Python]{tp3.py}
+
+\end{document}
